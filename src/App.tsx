@@ -155,7 +155,7 @@ function App() {
                   </Card>
                 </div>
 
-                <div className="sticky bottom-4 z-10 mt-4">
+                <div className="mt-4">
                   <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
                     <div className="min-w-0 text-xs" style={{ color: 'var(--text-muted)' }}>
                       填写完成后，查看月度到手、个税、五险一金与账户入账明细
