@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calculator, Info, Moon, Printer, RotateCcw, Sun } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Calculator, Info, Moon, Printer, RotateCcw, Sun } from 'lucide-react';
 import { Assumptions } from './components/Assumptions';
 import { Badge } from './components/common/Badge';
 import { Card } from './components/common/Card';
@@ -19,7 +19,7 @@ import { SummaryCards } from './components/results/SummaryCards';
 import { TaxComparison } from './components/results/TaxComparison';
 import { WarningsPanel } from './components/results/WarningsPanel';
 import { ReversePlanner } from './components/reverse/ReversePlanner';
-import { withMonthlySalary } from './domain/contributions';
+import { getSpecialDeductionMonthly, withMonthlySalary } from './domain/contributions';
 import { formatCents, formatCentsRounded } from './domain/money';
 import { validateInput } from './domain/validation';
 import { useCalculator } from './hooks/useCalculator';
@@ -34,6 +34,12 @@ const TABS = [
 function App() {
   const calc = useCalculator();
   const [tab, setTab] = useState('forward');
+  // 正向计算分两步：先填写（第一页），点按钮后再展示计算结果。
+  const [forwardView, setForwardView] = useState<'input' | 'result'>('input');
+  const specialDeductionMonthly = useMemo(
+    () => getSpecialDeductionMonthly(calc.input.deductionDetail, calc.input.deductionMode, calc.input.deductionTotal),
+    [calc.input.deductionDetail, calc.input.deductionMode, calc.input.deductionTotal],
+  );
   const inputErrors = useMemo(() => validateInput(calc.input), [calc.input]);
   const warnings = useMemo(
     () => [
@@ -46,6 +52,7 @@ function App() {
   function applyScenario(salary: number, bonus: number) {
     calc.setInput((current) => withMonthlySalary({ ...current, bonus: Math.round(bonus) }, salary));
     setTab('forward');
+    setForwardView('result');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -53,7 +60,18 @@ function App() {
     if (window.confirm('确定清空本机保存的输入和城市自定义参数吗？')) {
       calc.resetAll();
       setTab('forward');
+      setForwardView('input');
     }
+  }
+
+  function showResults() {
+    setForwardView('result');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function editInputs() {
+    setForwardView('input');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   return (
@@ -104,33 +122,77 @@ function App() {
 
         <main className="mt-4 fade-in">
           {tab === 'forward' ? (
-            <div className="grid items-start gap-4 print:block lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.35fr)]">
-              <div className="no-print min-w-0 space-y-4">
-                <Card title="城市与数据" subtitle="选择城市后自动带出社保/公积金基数上下限">
-                  <CitySelector cities={calc.cities} city={calc.city} onChange={calc.changeCity} />
-                </Card>
-                <Card title="收入" subtitle="税前月薪与年终奖；年终奖会影响计税方式">
-                  <SalaryInputs input={calc.input} onChange={calc.updateInput} />
-                </Card>
-                <Card title="五险一金与公积金" subtitle="比例默认取城市数据，可展开覆盖">
-                  <ContributionSettings
-                    input={calc.input}
-                    city={calc.city}
-                    override={calc.cityOverrides}
-                    onChange={calc.updateInput}
-                    onOverrideChange={calc.setCityOverride}
-                    onOverrideReset={calc.resetCityOverride}
-                  />
-                </Card>
-                <Card title="专项附加扣除" subtitle="明细自动汇总，也可直接填月度总额">
-                  <DeductionInputs input={calc.input} onChange={calc.updateInput} />
-                </Card>
-                <Card title="计税方式" subtitle="年终奖单独计税或并入综合所得">
-                  <TaxSettings input={calc.input} onChange={calc.updateInput} />
-                </Card>
-              </div>
+            forwardView === 'input' ? (
+              <div className="mx-auto max-w-[1100px]">
+                <div className="grid items-start gap-4 lg:grid-cols-2">
+                  <div className="min-w-0 space-y-4">
+                    <Card title="城市与数据" subtitle="选择城市后自动带出社保/公积金基数上下限">
+                      <CitySelector cities={calc.cities} city={calc.city} onChange={calc.changeCity} />
+                    </Card>
+                    <Card title="收入" subtitle="税前月薪与年终奖；年终奖会影响计税方式">
+                      <SalaryInputs input={calc.input} onChange={calc.updateInput} />
+                    </Card>
+                  </div>
+                  <div className="min-w-0 space-y-4">
+                    <Card title="五险一金与公积金" subtitle="比例默认取城市数据，可展开覆盖">
+                      <ContributionSettings
+                        input={calc.input}
+                        city={calc.city}
+                        override={calc.cityOverrides}
+                        onChange={calc.updateInput}
+                        onOverrideChange={calc.setCityOverride}
+                        onOverrideReset={calc.resetCityOverride}
+                      />
+                    </Card>
+                    <Card title="专项附加扣除" subtitle="明细自动汇总，也可直接填月度总额">
+                      <DeductionInputs input={calc.input} onChange={calc.updateInput} />
+                    </Card>
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <Card title="计税方式" subtitle="年终奖单独计税或并入综合所得">
+                    <TaxSettings input={calc.input} onChange={calc.updateInput} />
+                  </Card>
+                </div>
 
-              <div className="min-w-0 space-y-4">
+                <div className="sticky bottom-4 z-10 mt-4">
+                  <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                    <div className="min-w-0 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      填写完成后，查看月度到手、个税、五险一金与账户入账明细
+                    </div>
+                    <button type="button" className="btn btn-primary px-6 py-2.5 text-sm" onClick={showResults}>
+                      查看计算结果 <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mx-auto max-w-[1000px] space-y-4 fade-in">
+                <div className="no-print flex flex-wrap items-center justify-between gap-3">
+                  <button type="button" className="btn" onClick={editInputs}>
+                    <ArrowLeft size={15} /> 返回修改
+                  </button>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span className="badge badge-muted">{calc.city.name}</span>
+                    <span>
+                      税前月薪{' '}
+                      <strong className="num" style={{ color: 'var(--text)' }}>{formatCentsRounded(calc.input.salary)}</strong>
+                    </span>
+                    {calc.input.bonus > 0 ? (
+                      <span>
+                        年终奖{' '}
+                        <strong className="num" style={{ color: 'var(--text)' }}>{formatCentsRounded(calc.input.bonus)}</strong>
+                      </span>
+                    ) : null}
+                    {specialDeductionMonthly > 0 ? (
+                      <span>
+                        专项扣除{' '}
+                        <strong className="num" style={{ color: 'var(--text)' }}>{formatCentsRounded(specialDeductionMonthly)}</strong>/月
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
                 <SummaryCards annual={calc.result.annual} />
                 {warnings.length > 0 ? <WarningsPanel warnings={warnings} /> : null}
                 <Card title="单位时长工资" subtitle="按每天工作时长和每月计薪天数折算">
@@ -182,7 +244,7 @@ function App() {
                   <MonthlySchedule rows={calc.result.monthly} bonusMonth={calc.input.bonusMonth} />
                 </Card>
               </div>
-            </div>
+            )
           ) : null}
 
           {tab === 'reverse' ? (
